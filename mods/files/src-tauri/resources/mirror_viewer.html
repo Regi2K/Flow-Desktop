@@ -1,0 +1,535 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Flow mirror</title>
+<style>
+  :root { --fg:#f5f5f5; --mut:#a3a3a3; --card:rgba(23,23,23,.94); --acc:#fff; --line:#404040; --glass:rgba(255,255,255,.14); color-scheme: dark; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; background: #000; color: var(--fg); font: 14px/1.4 system-ui, sans-serif; overflow: hidden; -webkit-user-select: none; user-select: none; }
+  /* layers, bottom to top: video, music screen, placeholder, tap zones, controls, settings */
+  #player { position: fixed; inset: 0; background: #000; overflow: hidden; }
+  #mv { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+  #ph { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 16px; color: var(--mut); pointer-events: none; }
+
+  /* music screen: album cover or lyrics instead of a picture */
+  #stage { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 60px 20px 100px; text-align: center; background: #0a0a0a; overflow: hidden; }
+  #bg { position: absolute; inset: -12%; background-size: cover; background-position: center; filter: blur(46px) brightness(.42) saturate(1.1); }
+  #head { position: relative; display: flex; flex-direction: column; align-items: center; gap: 18px; min-width: 0; max-width: 100%; }
+  #cvw { width: min(62vmin, 420px); aspect-ratio: 1; border-radius: 14px; overflow: hidden; background: #1c1c1c; box-shadow: 0 12px 50px rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; font-size: 64px; color: #555; flex: none; }
+  #cv { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #meta { min-width: 0; max-width: 100%; }
+  #mt { font-size: 20px; font-weight: 700; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  #ma { color: var(--mut); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #lyr { position: relative; display: none; flex: 1; min-height: 0; width: 100%; max-width: 640px; overflow-y: auto; scrollbar-width: none; padding: 30% 4px; -webkit-mask-image: linear-gradient(transparent, #000 14%, #000 86%, transparent); mask-image: linear-gradient(transparent, #000 14%, #000 86%, transparent); }
+  #lyr::-webkit-scrollbar { display: none; }
+  #lyr p { margin: 0 0 14px; font-size: 22px; line-height: 1.3; font-weight: 700; color: rgba(255,255,255,.34); transition: color .25s, transform .25s; transform-origin: center; }
+  #lyr p.on { color: #fff; transform: scale(1.04); }
+  #lyr p.plain { color: rgba(255,255,255,.8); font-size: 18px; font-weight: 500; }
+  #lyr .none { color: var(--mut); font-weight: 500; font-size: 16px; padding-top: 12px; }
+  .s-lyrics { justify-content: flex-start !important; padding-top: 64px !important; }
+  .s-lyrics #head { flex-direction: row; gap: 12px; text-align: left; align-self: flex-start; max-width: 640px; width: 100%; margin: 0 auto; }
+  .s-lyrics #cvw { width: 52px; border-radius: 8px; font-size: 22px; }
+  .s-lyrics #mt { font-size: 16px; -webkit-line-clamp: 1; }
+  .s-lyrics #lyr { display: block; }
+  .s-off #cvw { display: none; }
+  @media (orientation: landscape) and (max-height: 520px) {
+    #stage:not(.s-lyrics) { flex-direction: row; gap: 28px; padding: 16px 28px 64px; }
+    #stage:not(.s-lyrics) #head { flex-direction: row; gap: 28px; text-align: left; }
+    #stage:not(.s-lyrics) #cvw { width: min(62vh, 320px); }
+    .s-off #head { text-align: center; }
+  }
+
+  /* double-tap zones and their feedback */
+  #zones { position: absolute; inset: 0; touch-action: none; }
+  .fb { position: absolute; top: 0; bottom: 0; width: 36%; display: flex; align-items: center; justify-content: center; flex-direction: column; background: var(--glass); opacity: 0; pointer-events: none; transition: opacity .18s; font-weight: 600; font-size: 15px; text-align: center; }
+  .fb.show { opacity: 1; }
+  #fbl { left: 0; border-radius: 0 999px 999px 0; } #fbr { right: 0; border-radius: 999px 0 0 999px; }
+  .fb svg { width: 34px; height: 34px; fill: #fff; margin-bottom: 4px; }
+
+  /* controls */
+  #ov { position: absolute; inset: 0; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; transition: opacity .2s;
+        padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  #ov > #top, #ov > #bot, #ov button, #ov input, #ov select { pointer-events: auto; }
+  #ov.hide { opacity: 0; }
+  #ov.hide > #top, #ov.hide > #bot, #ov.hide button, #ov.hide input { pointer-events: none; }
+  #top { display: flex; gap: 8px; align-items: center; padding: 10px 14px 28px; background: linear-gradient(#000b, #0000); }
+  #ttl { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+  #mid { flex: 1; display: flex; align-items: center; justify-content: center; gap: clamp(20px, 9vw, 52px); pointer-events: none; }
+  #bot { padding: 28px 14px 8px; background: linear-gradient(#0000, #000c); }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .between { justify-content: space-between; flex-wrap: nowrap; }
+  .cg { display: flex; align-items: center; gap: 6px; }
+  button, select { background: #262626e6; color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 7px 11px; font: inherit; cursor: pointer; }
+  button.on { background: var(--acc); border-color: var(--acc); color: #111; }
+  button:disabled, input:disabled { opacity: .35; cursor: default; }
+  svg { fill: currentColor; }
+  .ic { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; display: grid; place-items: center; color: #fff; }
+  .ic svg { width: 26px; height: 26px; }
+  .ic:active { background: var(--glass); }
+  .ic.on { background: var(--glass); color: #fff; }
+  .tp { width: 54px; height: 54px; border: 0; border-radius: 50%; background: var(--glass); color: #fff; display: grid; place-items: center; padding: 0; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+  .tp svg { width: 28px; height: 28px; }
+  .tp.big { width: 76px; height: 76px; background: #fff; color: #111; }
+  .tp.big svg { width: 40px; height: 40px; }
+  .tp:active { transform: scale(.94); }
+  #tm { color: #d4d4d4; font-variant-numeric: tabular-nums; }
+
+  /* seek bar */
+  #s { -webkit-appearance: none; appearance: none; width: 100%; height: 26px; margin: 0 0 4px; background: transparent; cursor: pointer; }
+  #s::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, #fff var(--p, 0%), rgba(255,255,255,.28) var(--p, 0%)); }
+  #s::-moz-range-track { height: 4px; border-radius: 2px; background: rgba(255,255,255,.28); }
+  #s::-moz-range-progress { height: 4px; border-radius: 2px; background: #fff; }
+  #s::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: #fff; border: 0; }
+  #s::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 0; }
+
+  input[type=range] { accent-color: #fff; }
+  #sheet { position: absolute; right: calc(8px + env(safe-area-inset-right)); bottom: calc(64px + env(safe-area-inset-bottom)); width: min(380px, calc(100% - 16px)); max-height: calc(100% - 140px); overflow: auto; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; z-index: 4; -webkit-user-select: auto; user-select: auto; }
+  .rgrid { display: grid; grid-template-columns: 130px 1fr; gap: 4px 10px; align-items: center; margin: 8px 0; }
+  .lbl { color: var(--mut); font-size: 12px; margin: 10px 0 4px; } .lbl:first-child { margin-top: 0; }
+  details { margin-top: 10px; } summary { cursor: pointer; color: var(--mut); }
+  #st { color: var(--mut); font-size: 12px; margin-top: 8px; word-break: break-word; }
+  #pinbox { position: fixed; inset: 0; background: rgba(0,0,0,.85); display: flex; align-items: center; justify-content: center; z-index: 9; }
+  #pinbox form { background: var(--card); padding: 16px; border-radius: 10px; display: flex; gap: 8px; }
+  #pinbox input { padding: 8px; border-radius: 6px; border: 1px solid var(--line); background: #111; color: var(--fg); font-size: 16px; -webkit-user-select: auto; user-select: auto; }
+</style>
+</head>
+<body>
+<div id="player">
+  <video id="mv" playsinline autoplay hidden></video>
+
+  <div id="stage" hidden>
+    <div id="bg"></div>
+    <div id="head">
+      <div id="cvw"><img id="cv" alt="" hidden><span id="cvph">♪</span></div>
+      <div id="meta"><div id="mt"></div><div id="ma"></div></div>
+    </div>
+    <div id="lyr"></div>
+  </div>
+
+  <div id="ph"><span id="phmsg">Connecting…</span></div>
+
+  <div id="zones"></div>
+  <div class="fb" id="fbl"><svg viewBox="0 0 24 24"><path d="M11 18V6l-8.5 6zM21 18V6l-8.5 6z"/></svg><span id="fbtl"></span></div>
+  <div class="fb" id="fbr"><svg viewBox="0 0 24 24"><path d="M13 6v12l8.5-6zM3 6v12l8.5-6z"/></svg><span id="fbtr"></span></div>
+
+  <div id="ov">
+    <div id="top"><span id="ttl">Flow mirror</span></div>
+    <div id="mid">
+      <button class="tp" id="prev" title="Previous" aria-label="Previous" disabled><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zM9.5 12 18 6v12z"/></svg></button>
+      <button class="tp big" id="pp" title="Play / pause (space)" aria-label="Play or pause" disabled><svg viewBox="0 0 24 24"><path id="ppi" d="M8 5v14l11-7z"/></svg></button>
+      <button class="tp" id="next" title="Next" aria-label="Next" disabled><svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18V6l8.5 6z"/></svg></button>
+    </div>
+    <div id="bot">
+      <input id="s" type="range" min="0" max="1" step="1" value="0" aria-label="Seek" disabled>
+      <div class="row between">
+        <span id="tm">0:00 / 0:00</span>
+        <div class="cg">
+          <button class="ic" id="gear" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg></button>
+          <button class="ic" id="fs" title="Fullscreen (f)" aria-label="Fullscreen"><svg viewBox="0 0 24 24"><path id="fsi" d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="sheet" hidden>
+    <div class="lbl">Stream</div>
+    <div class="row">
+      <button data-m="off">Off</button><button data-m="audio">Audio</button><button data-m="video">Video</button><button data-m="both">Both</button>
+    </div>
+    <div class="lbl">Music screen</div>
+    <div class="row">
+      <button data-d="off">Off</button><button data-d="cover">Album cover</button><button data-d="lyrics">Lyrics</button>
+    </div>
+    <div class="lbl">Quality</div>
+    <div class="row">
+      <select id="qsel" title="Quality"><option value="0">Auto</option><option value="1080">1080p</option><option value="720">720p</option><option value="480">480p</option><option value="360">360p</option><option value="240">240p</option><option value="144">144p</option></select>
+    </div>
+    <details>
+      <summary>Sync and delay</summary>
+      <div class="rgrid">
+        <label for="ad">Audio delay <b id="adv">0</b> ms</label><input id="ad" type="range" min="0" max="2000" step="25" value="0">
+        <label for="vd">Video delay <b id="vdv">0</b> ms</label><input id="vd" type="range" min="0" max="2000" step="25" value="0">
+      </div>
+      <label><input type="checkbox" id="ls" checked> auto lip-sync (untick to set audio and video independently)</label>
+      <div class="row" style="margin-top:6px"><button id="rs">Resync</button><label><input type="checkbox" id="auto"> auto-resync when lag builds</label></div>
+    </details>
+    <div id="st"></div>
+  </div>
+</div>
+
+<div id="pinbox" hidden><form id="pinform"><input id="pininp" type="password" placeholder="Token" autocomplete="off"><button class="on">Open</button></form></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const LS = { get: (k, d) => { try { const v = localStorage.getItem('tsp_' + k); return v === null ? d : v; } catch (e) { return d; } },
+             set: (k, v) => { try { localStorage.setItem('tsp_' + k, v); } catch (e) {} } };
+
+let ws = null, pc = null, rx = null, pending = [], retry = null;
+let mode = LS.get('mode', 'both'), q = +LS.get('q', 0), src = 'video';
+let disp = LS.get('disp', 'cover');                       // music screen: off | cover | lyrics
+let adelay = +LS.get('adelay', 0), vdelay = +LS.get('vdelay', 0), lipsync = LS.get('ls', '1') === '1';
+let pin = new URLSearchParams(location.search).get('k') || LS.get('pin', ''), hostUp = false;
+let st = { has: false }, stAt = 0, dragging = false, artSrc = '';
+
+const setStatus = s => { $('st').textContent = s; };
+const fmt = t => { t = Math.max(0, t | 0); const h = (t / 3600) | 0, m = ((t % 3600) / 60) | 0, s = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0'); };
+const wantsVideo = () => mode === 'video' || mode === 'both';
+const send = o => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
+const nowPos = () => st.has ? st.cur + (st.paused ? 0 : (performance.now() - stAt) / 1000) : 0;
+
+// ------------------------------------------------------------------ what is on screen
+// One place decides: the picture, the music screen (cover / lyrics) or the placeholder text.
+function musicScreen() { return !!(st.has && st.music); }
+function refreshView() {
+  const on = musicScreen(), v = $('mv');
+  $('stage').hidden = !on;
+  if (on) paintStage();
+  const picture = !on && wantsVideo() && !v.hidden && !!v.srcObject && v.readyState > 2 && !v.paused;
+  $('ph').hidden = on || picture;
+}
+function resetView(msg) {
+  st = { has: false }; lyrics = null; lyShown = '';
+  $('mv').srcObject = null; $('mv').hidden = true;
+  $('phmsg').textContent = msg;
+  refreshView(); syncButtons();
+}
+
+// ------------------------------------------------------------------ connection
+function connect() {
+  clearTimeout(retry);
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws?k=' + encodeURIComponent(pin));
+  ws.onopen = () => { setStatus('connected'); };
+  ws.onmessage = e => {
+    let m; try { m = JSON.parse(e.data); } catch (x) { return; }
+    switch (m.t) {
+      case 'hello': hostUp = m.host; if (hostUp) { $('phmsg').textContent = 'Connecting…'; startStream(); } else { if (pc) { pc.close(); pc = null; } resetView('Waiting for Flow…'); setStatus('host is off'); } break;
+      case 'auth': $('pinbox').hidden = false; $('pininp').focus(); break;
+      case 'offer': onOffer(m.sdp); break;
+      case 'cand': addCand(m); break;
+      case 'pcs':
+        setStatus('stream: ' + m.s);
+        if (m.s === 'failed' || m.s === 'disconnected') { $('ph').hidden = musicScreen(); $('phmsg').textContent = 'Stream interrupted. Press Resync'; }
+        else if (m.s === 'connected') refreshView();
+        break;
+      case 'dbg': if (!m.ok) setStatus(m.m); break;
+      case 'state': onState(m.st); break;
+      case 'art': artSrc = m.d || ''; paintArt(); break;
+      case 'lyrics': setLyrics(m.d); break;
+      case 'err': setStatus(m.m); $('phmsg').textContent = m.m; break;
+    }
+  };
+  ws.onclose = () => { if (pc) { pc.close(); pc = null; } artSrc = ''; resetView('Disconnected. Retrying…'); retry = setTimeout(connect, 2000); };
+}
+$('pinform').onsubmit = e => { e.preventDefault(); pin = $('pininp').value; LS.set('pin', pin); $('pinbox').hidden = true; if (ws) ws.onclose = null; try { ws.close(); } catch (x) {} connect(); };
+
+// ------------------------------------------------------------------ stream (WebRTC, viewer side)
+function markMode() {
+  document.querySelectorAll('[data-m]').forEach(b => b.classList.toggle('on', b.dataset.m === mode));
+  document.querySelectorAll('[data-d]').forEach(b => b.classList.toggle('on', b.dataset.d === disp));
+}
+document.querySelectorAll('[data-m]').forEach(b => { b.onclick = () => { mode = b.dataset.m; LS.set('mode', mode); markMode(); startStream(); }; });
+document.querySelectorAll('[data-d]').forEach(b => { b.onclick = () => { disp = b.dataset.d; LS.set('disp', disp); markMode(); refreshView(); }; });
+
+function startStream() {
+  if (pc) { pc.close(); pc = null; }
+  pending = []; rx = null; prev = null; hi = 0;
+  const v = $('mv');
+  v.srcObject = null;
+  const a = mode === 'audio' || mode === 'both', vid = mode === 'video' || mode === 'both';
+  v.hidden = !vid;
+  $('phmsg').textContent = mode === 'off' ? 'Stream off' : mode === 'audio' ? 'Audio only' : 'Connecting…';
+  applyVol();
+  refreshView();
+  send({ cmd: 'want', a, v: vid, sync: lipsync, src });
+  if (vid) send({ cmd: 'q', h: q });
+  setStatus(mode === 'off' ? 'stream off' : 'connecting…');
+}
+// Browsers hide LAN addresses behind "xxxx.local" names that many devices can't resolve: put the host's real address back.
+const fixCand = c => c.replace(/\b[0-9a-f-]{8,}\.local\b/i, location.hostname);
+function addCand(m) {
+  const c = { candidate: fixCand(m.c), sdpMid: m.m, sdpMLineIndex: m.i };
+  if (pc && pc.remoteDescription) pc.addIceCandidate(c).catch(() => {}); else pending.push(c);
+}
+function tuneOpus(sdp) {
+  const m = sdp.match(/a=rtpmap:(\d+) opus\/48000\/2/i);
+  if (!m) return sdp;
+  const pt = m[1], add = 'stereo=1;sprop-stereo=1;maxaveragebitrate=128000;useinbandfec=1;usedtx=0';
+  const re = new RegExp('a=fmtp:' + pt + ' ([^\\r\\n]*)');
+  if (re.test(sdp)) return sdp.replace(re, (_, p) => 'a=fmtp:' + pt + ' ' + p.split(';').filter(x => !/^(stereo|sprop-stereo|maxaveragebitrate|useinbandfec|usedtx)=/.test(x)).concat(add).join(';'));
+  return sdp.replace(new RegExp('(a=rtpmap:' + pt + ' [^\\r\\n]*\\r?\\n)'), '$1a=fmtp:' + pt + ' ' + add + '\r\n');
+}
+// Sound is always on. If the browser refuses to start it without a tap, the first tap anywhere starts it
+// (no popup, and never muted).
+let tapToStart = false;
+function startPlayback() {
+  const v = $('mv');
+  applyVol();
+  const p = v.play();
+  if (p && p.catch) p.catch(() => {
+    tapToStart = true;
+    if (!musicScreen()) $('phmsg').textContent = 'Tap the screen to start';
+  });
+}
+async function onOffer(sdp) {
+  if (pc) pc.close();
+  pc = new RTCPeerConnection({ iceServers: [] });
+  const mine = pc, v = $('mv');
+  rx = new MediaStream();
+  pc.ontrack = e => {
+    rx.addTrack(e.track);                          // audio and video may arrive as separate streams
+    if (v.srcObject !== rx) v.srcObject = rx;
+    startPlayback();
+    applyDelay();
+  };
+  pc.onicecandidate = e => { if (e.candidate) send({ cmd: 'cand', c: e.candidate.candidate, m: e.candidate.sdpMid, i: e.candidate.sdpMLineIndex }); };
+  pc.onconnectionstatechange = () => { if (pc === mine) setStatus('stream: ' + mine.connectionState); };
+  await pc.setRemoteDescription({ type: 'offer', sdp });
+  pending.forEach(c => pc.addIceCandidate(c).catch(() => {}));
+  pending = [];
+  const ans = await pc.createAnswer();
+  try { await pc.setLocalDescription({ type: 'answer', sdp: tuneOpus(ans.sdp) }); } catch (e) { await pc.setLocalDescription(ans); }
+  send({ cmd: 'answer', sdp: pc.localDescription.sdp });
+}
+$('mv').addEventListener('playing', () => { tapToStart = false; refreshView(); });
+function kick() { const v = $('mv'); if (v.srcObject && v.paused) { tapToStart = false; v.play().catch(() => {}); } }
+document.addEventListener('click', kick);
+
+// Each track gets its own minimum buffer: more video delay = smoother pacing but a later picture;
+// more audio delay = later sound. Delay whichever side is early to line them up.
+function applyDelay() {
+  if (!pc) return;
+  pc.getReceivers().forEach(r => {
+    const d = r.track && r.track.kind === 'video' ? vdelay : adelay, t = d > 0 ? d : null;
+    try { if ('jitterBufferTarget' in r) r.jitterBufferTarget = t; } catch (e) {}
+    try { if ('playoutDelayHint' in r) r.playoutDelayHint = t === null ? null : t / 1000; } catch (e) {}
+  });
+}
+$('ad').value = adelay; $('adv').textContent = adelay; $('vd').value = vdelay; $('vdv').textContent = vdelay;
+$('ad').oninput = () => { adelay = +$('ad').value; $('adv').textContent = adelay; LS.set('adelay', adelay); applyDelay(); };
+$('vd').oninput = () => { vdelay = +$('vd').value; $('vdv').textContent = vdelay; LS.set('vdelay', vdelay); applyDelay(); };
+$('ls').checked = lipsync; $('ls').onchange = () => { lipsync = $('ls').checked; LS.set('ls', lipsync ? '1' : '0'); startStream(); };
+$('qsel').value = String(q); $('qsel').onchange = () => { q = +$('qsel').value; LS.set('q', q); send({ cmd: 'q', h: q }); };
+
+// Lag monitor: how much audio the browser is holding back; past the cap for ~10 s the stream can be restarted.
+let prev = null, hi = 0, lastResync = 0;
+const cap = () => Math.min(4000, Math.max(100, 500 + adelay));
+$('rs').onclick = () => { lastResync = Date.now(); startStream(); };
+setInterval(async () => {
+  if (!pc || (mode !== 'audio' && mode !== 'both')) { prev = null; return; }
+  let rep; try { rep = await pc.getStats(); } catch (e) { return; }
+  let a = null;
+  rep.forEach(r => { if (r.type === 'inbound-rtp' && r.kind === 'audio') a = r; });
+  if (!a || a.jitterBufferEmittedCount === undefined) return;
+  if (prev) {
+    const de = a.jitterBufferEmittedCount - prev.e;
+    if (de > 0) {
+      const buf = (a.jitterBufferDelay - prev.d) / de * 1000;
+      const ts = a.totalSamplesReceived - prev.t;
+      const conc = ts > 0 ? (a.concealedSamples - prev.c) / ts * 100 : 0;
+      setStatus('stream: ' + (pc.connectionState || '') + ' · audio buffer ' + Math.round(buf) + ' ms (cap ' + cap() + ') · concealed ' + conc.toFixed(1) + '% · lost ' + a.packetsLost);
+      hi = buf > cap() ? hi + 1 : 0;
+      if (hi >= 5 && $('auto').checked && Date.now() - lastResync > 15000) { lastResync = Date.now(); hi = 0; startStream(); setStatus('resynced (buffer had grown to ' + Math.round(buf) + ' ms)'); }
+    }
+  }
+  prev = { e: a.jitterBufferEmittedCount, d: a.jitterBufferDelay, t: a.totalSamplesReceived, c: a.concealedSamples };
+}, 2000);
+
+// ------------------------------------------------------------------ music screen: cover and lyrics
+function paintArt() {
+  const img = $('cv');
+  if (artSrc) { img.src = artSrc; img.hidden = false; $('cvph').hidden = true; $('bg').style.backgroundImage = 'url("' + artSrc.replace(/"/g, '%22') + '")'; }
+  else { img.removeAttribute('src'); img.hidden = true; $('cvph').hidden = false; $('bg').style.backgroundImage = ''; }
+}
+let shownMeta = '';
+function paintStage() {
+  const s = $('stage');
+  s.className = 's-' + disp;
+  const meta = (st.title || '') + '\n' + (st.artist || '');
+  if (meta !== shownMeta) { shownMeta = meta; $('mt').textContent = st.title || ''; $('ma').textContent = st.artist || st.album || ''; }
+  if (disp === 'lyrics') syncLyricsView();
+}
+
+// Lyrics are Flow's own: the host sends them once per song. Synced lines follow the song.
+let lyrics = null, lyShown = '', lyActive = -1, lyUser = 0;
+function setLyrics(d) {
+  lyrics = d ? { synced: !!d.s, off: +d.o || 0, lines: (d.l || []).map(x => ({ t: +x[0] || 0, text: String(x[1] || '') })) } : null;
+  lyActive = -1; lyShown = '';
+  if (disp === 'lyrics' && !$('stage').hidden) syncLyricsView();
+}
+function syncLyricsView() {
+  const key = (st.lyr || '') + '|' + (lyrics ? lyrics.lines.length + ':' + lyrics.off : '');
+  if (key === lyShown) return;
+  lyShown = key; lyActive = -1;
+  renderLyrics();
+}
+function renderLyrics() {
+  const box = $('lyr');
+  box.textContent = '';
+  if (st.lyr !== 'ok' || !lyrics) {
+    const p = document.createElement('p'); p.className = 'none';
+    p.textContent = st.lyr === 'none' ? 'No lyrics found for this song.' : 'Looking for lyrics…';
+    box.appendChild(p); return;
+  }
+  lyrics.lines.forEach((l, i) => {
+    const p = document.createElement('p');
+    p.textContent = l.text || '♪'; p.dataset.i = i;
+    if (!lyrics.synced) p.className = 'plain';
+    box.appendChild(p);
+  });
+  box.scrollTop = 0;
+}
+function paintLyrics() {
+  if (disp !== 'lyrics' || !lyrics || !lyrics.synced || $('stage').hidden) return;
+  const cur = nowPos() + lyrics.off / 1000 + 0.25;
+  let idx = -1;
+  for (let i = 0; i < lyrics.lines.length && lyrics.lines[i].t <= cur; i++) idx = i;
+  if (idx === lyActive) return;
+  lyActive = idx;
+  const box = $('lyr');
+  box.querySelectorAll('p.on').forEach(p => p.classList.remove('on'));
+  const el = idx >= 0 ? box.children[idx] : null;
+  if (!el) return;
+  el.classList.add('on');
+  if (Date.now() - lyUser > 4000) box.scrollTo({ top: el.offsetTop - box.clientHeight / 2 + el.clientHeight / 2, behavior: 'smooth' });
+}
+
+// ------------------------------------------------------------------ controller (drives the media in the streamed tab)
+const ICON_PLAY = 'M8 5v14l11-7z', ICON_PAUSE = 'M6 5h4v14H6zM14 5h4v14h-4z';
+let wasPaused = true;
+function syncButtons() {
+  $('s').disabled = !st.has || !!st.live;
+  $('pp').disabled = !st.has; $('prev').disabled = !st.has; $('next').disabled = !st.has;
+  $('ppi').setAttribute('d', st.has && !st.paused ? ICON_PAUSE : ICON_PLAY);
+}
+function onState(s) {
+  st = s || { has: false }; stAt = performance.now();
+  if (st.title) {
+    $('ttl').textContent = st.artist ? st.title + ' · ' + st.artist : st.title;
+    document.title = st.title;
+  }
+  syncButtons();
+  if (st.has && wasPaused && !st.paused) showUi();       // playing again: let the controls fade out
+  wasPaused = !st.has || !!st.paused;
+  refreshView(); paint();
+}
+function paint() {
+  paintLyrics();
+  if (dragging) return;
+  const cur = nowPos();
+  const dur = st.has ? st.dur : 0;
+  const max = Math.max(1, Math.floor(dur));
+  $('s').max = max; $('s').value = Math.min(cur, dur || cur);
+  $('s').style.setProperty('--p', Math.min(100, (+$('s').value / max) * 100) + '%');
+  $('tm').textContent = st.has ? (st.live ? 'live' : fmt(cur) + ' / ' + fmt(dur)) : '–';
+}
+setInterval(paint, 250);
+$('s').oninput = () => { dragging = true; $('tm').textContent = fmt(+$('s').value) + ' / ' + fmt(st.dur); $('s').style.setProperty('--p', (+$('s').value / Math.max(1, +$('s').max)) * 100 + '%'); };
+$('s').onchange = () => { dragging = false; send({ cmd: 'seek', v: +$('s').value }); };
+$('pp').onclick = () => send({ cmd: 'toggle' });
+$('prev').onclick = () => send({ cmd: 'prev' });
+$('next').onclick = () => send({ cmd: 'next' });
+
+// ------------------------------------------------------------------ sound: always on (this device's own volume keys set the level)
+function applyVol() { const v = $('mv'); v.volume = 1; v.muted = mode === 'video'; }
+
+// ------------------------------------------------------------------ fullscreen: the picture itself (⛶)
+const FS_ON = 'M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z';
+const FS_OFF = 'M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z';
+function toggleFs() {
+  const d = document, pl = $('player');
+  if (d.fullscreenElement || d.webkitFullscreenElement) { (d.exitFullscreen || d.webkitExitFullscreen).call(d); return; }
+  const f = pl.requestFullscreen || pl.webkitRequestFullscreen;
+  if (f) {
+    try { const r = f.call(pl); if (r && r.then) r.then(() => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (x) {} }, () => {}); } catch (x) {}
+  } else if ($('mv').webkitEnterFullscreen) $('mv').webkitEnterFullscreen();     // iPhone: only the video itself can go fullscreen
+}
+document.addEventListener('fullscreenchange', () => {
+  const on = !!document.fullscreenElement;
+  $('fsi').setAttribute('d', on ? FS_OFF : FS_ON);
+  if (!on) { try { screen.orientation.unlock(); } catch (x) {} }
+});
+$('fs').onclick = toggleFs;
+
+// ------------------------------------------------------------------ gestures: double-tap left / right = ∓10 s, tap = show / hide the controls
+const zones = $('zones'), ov = $('ov');
+let hideT = 0, sheetOpen = false;
+function showUi() {
+  ov.classList.remove('hide'); clearTimeout(hideT);
+  hideT = setTimeout(() => { if (!sheetOpen && !(st.has && st.paused)) ov.classList.add('hide'); }, 3500);
+}
+function hideUi() {
+  clearTimeout(hideT); ov.classList.add('hide');
+  if (sheetOpen) closeSheet();
+}
+function toggleUi() { ov.classList.contains('hide') ? showUi() : hideUi(); }
+
+let lastTap = { t: 0, side: 0 }, tapT = 0, chain = 0, chainT = 0, fbT = { '-1': 0, '1': 0 }, fbSecs = 0, fbSide = 0;
+function seekBy(side) {
+  if (!st.has || st.live || !(st.dur > 0)) return;
+  send({ cmd: 'rel', v: 10 * side });
+  st.cur = Math.max(0, Math.min(st.dur, nowPos() + 10 * side)); stAt = performance.now();   // move the bar at once
+  paint();
+  if (fbSide !== side) fbSecs = 0;
+  fbSide = side; fbSecs += 10;
+  const el = $(side < 0 ? 'fbl' : 'fbr');
+  $(side < 0 ? 'fbtl' : 'fbtr').textContent = fbSecs + ' seconds';
+  el.classList.add('show');
+  clearTimeout(fbT[side]);
+  fbT[side] = setTimeout(() => { el.classList.remove('show'); fbSecs = 0; }, 650);
+}
+function onTap(x) {
+  kick();
+  const w = zones.clientWidth, side = x < w * 0.35 ? -1 : x > w * 0.65 ? 1 : 0, now = performance.now();
+  if (side === 0) { clearTimeout(tapT); lastTap = { t: 0, side: 0 }; toggleUi(); return; }
+  // a second tap on the same side soon after the first, and every quick tap after that, seeks
+  if (chain > 0 && lastTap.side === side || now - lastTap.t < 300 && lastTap.side === side) {
+    clearTimeout(tapT); chain++; clearTimeout(chainT); chainT = setTimeout(() => { chain = 0; }, 700);
+    lastTap = { t: now, side };
+    seekBy(side);
+    return;
+  }
+  chain = 0; lastTap = { t: now, side };
+  clearTimeout(tapT); tapT = setTimeout(toggleUi, 300);   // a single tap, once no second one follows
+}
+let pd = null;
+zones.addEventListener('pointerdown', e => { pd = { x: e.clientX, y: e.clientY, lastY: e.clientY, moved: false }; try { zones.setPointerCapture(e.pointerId); } catch (x) {} });
+zones.addEventListener('pointermove', e => {
+  if (!pd) { if (e.pointerType === 'mouse') showUi(); return; }
+  if (!pd.moved && Math.hypot(e.clientX - pd.x, e.clientY - pd.y) > 10) pd.moved = true;
+  if (pd.moved && disp === 'lyrics' && !$('stage').hidden) { $('lyr').scrollTop -= e.clientY - pd.lastY; lyUser = Date.now(); }   // drag to read the lyrics
+  pd.lastY = e.clientY;
+});
+zones.addEventListener('pointerup', e => { const d = pd; pd = null; if (d && !d.moved) onTap(e.clientX); });
+zones.addEventListener('pointercancel', () => { pd = null; });
+zones.addEventListener('wheel', e => { if (disp === 'lyrics' && !$('stage').hidden) { $('lyr').scrollTop += e.deltaY; lyUser = Date.now(); } }, { passive: true });
+zones.addEventListener('contextmenu', e => e.preventDefault());
+
+// ------------------------------------------------------------------ settings sheet
+function closeSheet() { sheetOpen = false; $('sheet').hidden = true; $('gear').classList.remove('on'); }
+$('gear').onclick = () => { sheetOpen = !sheetOpen; $('sheet').hidden = !sheetOpen; $('gear').classList.toggle('on', sheetOpen); showUi(); };
+['pointerdown', 'keydown'].forEach(n => ov.addEventListener(n, () => { if (!ov.classList.contains('hide')) showUi(); }, { passive: true }));
+
+// ------------------------------------------------------------------ viewer shortcuts
+document.addEventListener('keydown', e => {
+  if (/INPUT|SELECT|TEXTAREA/.test((e.target.tagName || '')) && e.target.type !== 'range') return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key;
+  if (k === ' ' || k === 'k') send({ cmd: 'toggle' });
+  else if (k === 'ArrowLeft' || k === 'j') seekBy(-1);
+  else if (k === 'ArrowRight' || k === 'l') seekBy(1);
+  else if (k === 'N') send({ cmd: 'next' });
+  else if (k === 'P') send({ cmd: 'prev' });
+  else if (k === 'f') toggleFs();
+  else return;
+  showUi();
+  e.preventDefault();
+});
+
+showUi();
+markMode(); applyVol(); paintArt(); syncButtons(); connect();
+</script>
+</body>
+</html>

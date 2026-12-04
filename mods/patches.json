@@ -1,0 +1,291 @@
+[
+ {
+  "file": "src-tauri/src/api/innertube/core/player_js.rs",
+  "hunks": [
+   {
+    "old": "\nfn player_path(id: &str) -> PathBuf {\n    std::env::temp_dir()\n        .join(\"flow-desktop-player\")\n        .join(format!(\"{id}.js\"))\n",
+    "new": "\nfn player_path(id: &str) -> PathBuf {\n    crate::portable::temp_dir()\n        .join(\"flow-desktop-player\")\n        .join(format!(\"{id}.js\"))\n"
+   }
+  ]
+ },
+ {
+  "file": "src-tauri/src/cache_usage.rs",
+  "hunks": [
+   {
+    "old": "        }\n    } else if cfg!(target_os = \"windows\") {\n        if let Some(local) = dirs::data_local_dir() {\n            let profile = local.join(identifier).join(\"EBWebView\").join(\"Default\");\n            dirs.push(profile.join(\"Cache\"));\n            dirs.push(profile.join(\"Code Cache\"));\n",
+    "new": "        }\n    } else if cfg!(target_os = \"windows\") {\n        // Portable mode keeps the web view's user-data folder in `Data/EBWebView`.\n        let web_view = crate::portable::webview_dir()\n            .or_else(|| dirs::data_local_dir().map(|local| local.join(identifier).join(\"EBWebView\")));\n        if let Some(web_view) = web_view {\n            let profile = web_view.join(\"Default\");\n            dirs.push(profile.join(\"Cache\"));\n            dirs.push(profile.join(\"Code Cache\"));\n"
+   }
+  ]
+ },
+ {
+  "file": "src-tauri/src/commands/app_font.rs",
+  "hunks": [
+   {
+    "old": "\nfn fonts_dir(app: &AppHandle) -> Result<PathBuf, ErrorResponse> {\n    app.path()\n        .app_data_dir()\n        .map(|dir| dir.join(DIR))\n        .map_err(|error| {\n",
+    "new": "\nfn fonts_dir(app: &AppHandle) -> Result<PathBuf, ErrorResponse> {\n    crate::portable::app_data_dir_of(app)\n        .map(|dir| dir.join(DIR))\n        .map_err(|error| {\n"
+   }
+  ]
+ },
+ {
+  "file": "src-tauri/src/commands/cache.rs",
+  "hunks": [
+   {
+    "old": "\nfn app_data_dir(app: &AppHandle) -> Result<PathBuf, ErrorResponse> {\n    app.path()\n        .app_data_dir()\n        .map_err(|error| AppError::Internal(format!(\"No app data dir: {error}\")).into())\n}\n",
+    "new": "\nfn app_data_dir(app: &AppHandle) -> Result<PathBuf, ErrorResponse> {\n    crate::portable::app_data_dir_of(app)\n        .map_err(|error| AppError::Internal(format!(\"No app data dir: {error}\")).into())\n}\n"
+   }
+  ]
+ },
+ {
+  "file": "src-tauri/src/commands/diagnostics.rs",
+  "hunks": [
+   {
+    "old": "\nfn logs_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, ErrorResponse> {\n    let dir = app\n        .path()\n        .app_data_dir()\n        .map_err(|error| AppError::Internal(format!(\"No app data dir: {error}\")))?\n        .join(\"logs\");\n",
+    "new": "\nfn logs_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, ErrorResponse> {\n    let dir = crate::portable::app_data_dir_of(app)\n        .map_err(|error| AppError::Internal(format!(\"No app data dir: {error}\")))?\n        .join(\"logs\");\n"
+   }
+  ]
+ },
+ {
+  "file": "src-tauri/src/commands/downloads/sidecars.rs",
+  "hunks": [
+   {
+    "old": "/// Keeps Flow's own copy of the cover in app data, for the library and offline UI.\npub async fn store_cover(app: &AppHandle, id: &str, jpeg: &[u8]) -> Option<String> {\n    let dir = app.path().app_data_dir().ok()?.join(COVER_STORE_DIR);\n    tokio::fs::create_dir_all(&dir).await.ok()?;\n    let path = dir.join(format!(\"{id}.jpg\"));\n",
+    "new": "/// Keeps Flow's own copy of the cover in app data, for the library and offline UI.\npub async fn store_cover(app: &AppHandle, id: &str, jpeg: &[u8]) -> Option<String> {\n    let dir = crate::portable::app_data_dir_of(app).ok()?.join(COVER_STORE_DIR);\n    tokio::fs::create_dir_all(&dir).await.ok()?;\n    let path = dir.join(format!(\"{id}.jpg\"));\n"
+   }
+  ]
+ },
+ {
+  "file": "src-tauri/src/commands/downloads/subtitles.rs",
+  "hunks": [
+   {
+    "old": "        }\n    };\n    let dir = app.path().app_data_dir().ok()?.join(SUBTITLE_STORE_DIR);\n    tokio::fs::create_dir_all(&dir).await.ok()?;\n    let language = sanitize_language(&track.language_code);\n",
+    "new": "        }\n    };\n    let dir = crate::portable::app_data_dir_of(app).ok()?.join(SUBTITLE_STORE_DIR);\n    tokio::fs::create_dir_all(&dir).await.ok()?;\n    let language = sanitize_language(&track.language_code);\n"
+   }
+  ]
+ },
+ {
+  "file": "src-tauri/src/commands/local_media.rs",
+  "hunks": [
+   {
+    "old": "\nfn covers_dir(app: &AppHandle) -> Result<PathBuf, AppError> {\n    app.path()\n        .app_cache_dir()\n        .map(|dir| dir.join(\"local_covers\"))\n        .map_err(|error| AppError::Internal(error.to_string()))\n",
+    "new": "\nfn covers_dir(app: &AppHandle) -> Result<PathBuf, AppError> {\n    crate::portable::cache_dir_of(app)\n        .map(|dir| dir.join(\"local_covers\"))\n        .map_err(|error| AppError::Internal(error.to_string()))\n"
+   }
+  ]
+ },
+ {
+  "file": "src-tauri/src/commands/lyrics.rs",
+  "hunks": [
+   {
+    "old": "\nfn cache_dir(app: &AppHandle) -> CmdResult<PathBuf> {\n    Ok(app\n        .path()\n        .app_data_dir()\n        .map_err(|error| AppError::Internal(format!(\"No app data dir: {error}\")))?\n        .join(\"lyrics\"))\n",
+    "new": "\nfn cache_dir(app: &AppHandle) -> CmdResult<PathBuf> {\n    Ok(crate::portable::app_data_dir_of(app)\n        .map_err(|error| AppError::Internal(format!(\"No app data dir: {error}\")))?\n        .join(\"lyrics\"))\n"
+   }
+  ]
+ },
+ {
+  "file": "src-tauri/src/commands/mod.rs",
+  "hunks": [
+   {
+    "old": "pub mod home_feed;\npub mod linked;\n",
+    "new": "pub mod home_feed;\npub mod launch;\npub mod linked;\n"
+   },
+   {
+    "old": "pub mod lyrics;\npub mod media_keys;\npub mod music;\npub mod music_brain;\n",
+    "new": "pub mod lyrics;\npub mod media_keys;\npub mod mirror;\npub mod music;\npub mod music_brain;\n"
+   }
+  ]
+ },
+ {
+  "file": "src-tauri/src/commands/pip.rs",
+  "hunks": [
+   {
+    "old": "use std::sync::Mutex;\n\nuse serde::{Deserialize, Serialize};\n",
+    "new": "use std::path::PathBuf;\nuse std::sync::{Arc, Mutex};\n\nuse serde::{Deserialize, Serialize};\n"
+   },
+   {
+    "old": "}\n\n/// Bottom-right of the work area on the monitor the main window is on, so the\n/// pop-out lands where the user is looking and clears the taskbar/dock.\n",
+    "new": "}\n\n/// Where the pop-out was last left, so it opens there again.\nconst GEOMETRY_FILE: &str = \"pip_window.json\";\n\n#[derive(Debug, Clone, Copy, Serialize, Deserialize)]\nstruct SavedGeometry {\n    x: i32,\n    y: i32,\n    width: u32,\n    height: u32,\n}\n\n#[derive(Default)]\nstruct LastGeometry {\n    position: Option<(i32, i32)>,\n    size: Option<(u32, u32)>,\n}\n\nfn geometry_file<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {\n    crate::portable::app_data_dir_of(app)\n        .ok()\n        .map(|dir| dir.join(GEOMETRY_FILE))\n}\n\n/// The saved place, if its corner is still on a connected monitor (a monitor that was unplugged\n/// since must not strand the window off screen).\nfn load_geometry<R: Runtime>(app: &AppHandle<R>) -> Option<SavedGeometry> {\n    let saved: SavedGeometry =\n        serde_json::from_slice(&std::fs::read(geometry_file(app)?).ok()?).ok()?;\n    if saved.width < 64 || saved.height < 64 {\n        return None;\n    }\n    let on_screen = app.available_monitors().ok()?.iter().any(|monitor| {\n        let position = monitor.position();\n        let size = monitor.size();\n        let width = i32::try_from(size.width).unwrap_or(i32::MAX);\n        let height = i32::try_from(size.height).unwrap_or(i32::MAX);\n        saved.x >= position.x\n            && saved.y >= position.y\n            && saved.x < position.x.saturating_add(width)\n            && saved.y < position.y.saturating_add(height)\n    });\n    on_screen.then_some(saved)\n}\n\nfn store_geometry<R: Runtime>(app: &AppHandle<R>, last: &LastGeometry) {\n    let (Some((x, y)), Some((width, height))) = (last.position, last.size) else {\n        return;\n    };\n    let Some(path) = geometry_file(app) else {\n        return;\n    };\n    if let Ok(json) = serde_json::to_vec(&SavedGeometry { x, y, width, height }) {\n        let _ = std::fs::write(path, json);\n    }\n}\n\n/// Bottom-right of the work area on the monitor the main window is on, so the\n/// pop-out lands where the user is looking and clears the taskbar/dock.\n"
+   },
+   {
+    "old": "    }\n\n    if let Some((x, y)) = pip_origin(&app) {\n        builder = builder.position(x, y);\n    }\n",
+    "new": "    }\n\n    // Where the user left it last time; otherwise the bottom-right corner. A saved window is built\n    // hidden, moved and sized, then shown, so it never flashes at the default place first.\n    let saved = load_geometry(&app);\n    if saved.is_some() {\n        builder = builder.visible(false);\n    } else if let Some((x, y)) = pip_origin(&app) {\n        builder = builder.position(x, y);\n    }\n"
+   },
+   {
+    "old": "    crate::macos_window::allow_full_frame_rate(&window);\n\n    let handle = app.clone();\n    window.on_window_event(move |event| {\n        if matches!(event, WindowEvent::Destroyed) {\n            if let Some(state) = handle.try_state::<PipState>() {\n                let _ = state.store(None);\n            }\n        }\n    });\n\n",
+    "new": "    crate::macos_window::allow_full_frame_rate(&window);\n\n    if let Some(saved) = saved {\n        let _ = window.set_size(tauri::PhysicalSize::new(saved.width, saved.height));\n        let _ = window.set_position(tauri::PhysicalPosition::new(saved.x, saved.y));\n        let _ = window.show();\n    }\n\n    let last = Arc::new(Mutex::new(LastGeometry {\n        position: saved.map(|s| (s.x, s.y)),\n        size: saved.map(|s| (s.width, s.height)),\n    }));\n    let handle = app.clone();\n    window.on_window_event(move |event| match event {\n        // A minimised window reports a far off-screen place and no size: not one to remember.\n        WindowEvent::Moved(position) if position.x > -30_000 && position.y > -30_000 => {\n            if let Ok(mut last) = last.lock() {\n                last.position = Some((position.x, position.y));\n            }\n        }\n        WindowEvent::Resized(size) if size.width > 0 && size.height > 0 => {\n            if let Ok(mut last) = last.lock() {\n                last.size = Some((size.width, size.height));\n            }\n        }\n        WindowEvent::Destroyed => {\n            if let Ok(last) = last.lock() {\n                store_geometry(&handle, &last);\n            }\n            if let Some(state) = handle.try_state::<PipState>() {\n                let _ = state.store(None);\n            }\n        }\n        _ => {}\n    });\n\n"
+   }
+  ]
+ },
+ {
+  "file": "src-tauri/src/commands/theme.rs",
+  "hunks": [
+   {
+    "old": "\nfn theme_file_path(app: &AppHandle) -> Result<PathBuf, ErrorResponse> {\n    app.path()\n        .app_config_dir()\n        .map(|dir| dir.join(theme_file::FILE_NAME))\n        .map_err(|error| {\n",
+    "new": "\nfn theme_file_path(app: &AppHandle) -> Result<PathBuf, ErrorResponse> {\n    crate::portable::config_dir_of(app)\n        .map(|dir| dir.join(theme_file::FILE_NAME))\n        .map_err(|error| {\n"
+   }
+  ]
+ },
+ {
+  "file": "src-tauri/src/lib.rs",
+  "hunks": [
+   {
+    "old": "#[cfg(target_os = \"macos\")]\nmod macos_window;\npub mod models;\nmod music_brain;\npub mod profiles;\nmod recap;\n",
+    "new": "#[cfg(target_os = \"macos\")]\nmod macos_window;\npub mod minimize;\npub mod mirror;\npub mod models;\nmod music_brain;\npub mod portable;\npub mod profiles;\nmod recap;\n"
+   },
+   {
+    "old": "    let context = tauri::generate_context!();\n    relaunch::capture_launch_env();\n    let crash_folder = profiles::app_data_dir(context.config().identifier.as_str())\n        .map(|dir| services::crash_report::folder(&dir));\n",
+    "new": "    let context = tauri::generate_context!();\n    relaunch::capture_launch_env();\n    // Portable `Data` folder and the GPU-off option: after the launch environment is captured\n    // (a relaunch must not inherit the overrides), before anything opens a web view or a store.\n    portable::init(context.config().identifier.as_str());\n    let crash_folder = profiles::app_data_dir(context.config().identifier.as_str())\n        .map(|dir| services::crash_report::folder(&dir));\n"
+   },
+   {
+    "old": "            // other setup step can fail — otherwise an early failure would leave\n            // no trace in the packaged app.\n            let app_data_dir = app.path().app_data_dir().map_err(|error| {\n                Box::new(std::io::Error::new(\n                    std::io::ErrorKind::Other,\n",
+    "new": "            // other setup step can fail — otherwise an early failure would leave\n            // no trace in the packaged app.\n            let app_data_dir = portable::app_data_dir_of(app.handle()).map_err(|error| {\n                Box::new(std::io::Error::new(\n                    std::io::ErrorKind::Other,\n"
+   },
+   {
+    "old": "            app.manage(pool.clone());\n            app.manage(ai_list::AiListService::new(&app_data_dir));\n            let scrobbler = Arc::new(scrobble::scrobbler::Scrobbler::new(\n                pool.clone(),\n",
+    "new": "            app.manage(pool.clone());\n            app.manage(ai_list::AiListService::new(&app_data_dir));\n            // Off at every start: the port only opens when Settings turns mirroring on.\n            app.manage(mirror::MirrorHost::new(app.handle().clone(), &app_data_dir));\n            // A minimized window tells the web view it is hidden, so video stops being decoded.\n            minimize::install(app.handle());\n            let scrobbler = Arc::new(scrobble::scrobbler::Scrobbler::new(\n                pool.clone(),\n"
+   },
+   {
+    "old": "            startup_render_ok,\n            get_graphics_mode,\n            set_graphics_mode,\n            get_page_painting,\n",
+    "new": "            startup_render_ok,\n            get_graphics_mode,\n            commands::launch::get_launch_info,\n            commands::launch::set_disable_gpu,\n            commands::mirror::mirror_status,\n            commands::mirror::mirror_start,\n            commands::mirror::mirror_stop,\n            commands::mirror::mirror_configure,\n            commands::mirror::mirror_rtc,\n            commands::mirror::mirror_state,\n            commands::mirror::mirror_restream,\n            commands::mirror::mirror_page_ready,\n            commands::mirror::mirror_log,\n            set_graphics_mode,\n            get_page_painting,\n"
+   }
+  ]
+ },
+ {
+  "file": "src-tauri/src/profiles/mod.rs",
+  "hunks": [
+   {
+    "old": "}\n\n/// Tauri's `app_data_dir()` rule, available before the app is built.\npub fn app_data_dir(identifier: &str) -> Option<PathBuf> {\n    dirs::data_dir().map(|dir| dir.join(identifier))\n}\n\n",
+    "new": "}\n\n/// Tauri's `app_data_dir()` rule, available before the app is built (and `Data/AppData` in\n/// portable mode, see `crate::portable`).\npub fn app_data_dir(identifier: &str) -> Option<PathBuf> {\n    crate::portable::app_data_dir(identifier)\n}\n\n"
+   }
+  ]
+ },
+ {
+  "file": "src-tauri/src/services/win_notify.rs",
+  "hunks": [
+   {
+    "old": "/// Absolute path to the on-disk logo used for the toast icon and registry `IconUri`.\nfn logo_path(app: &AppHandle) -> Option<PathBuf> {\n    app.path()\n        .app_data_dir()\n        .ok()\n        .map(|dir| dir.join(LOGO_FILE))\n",
+    "new": "/// Absolute path to the on-disk logo used for the toast icon and registry `IconUri`.\nfn logo_path(app: &AppHandle) -> Option<PathBuf> {\n    crate::portable::app_data_dir_of(app)\n        .ok()\n        .map(|dir| dir.join(LOGO_FILE))\n"
+   }
+  ]
+ },
+ {
+  "file": "src/App.tsx",
+  "hunks": [
+   {
+    "old": "\n  useEffect(() => startWatchProgress(), []);\n\n  // Check onboarding state from sqlite db setting\n",
+    "new": "\n  useEffect(() => startWatchProgress(), []);\n  // Streams to mirror viewers while the mirror is on (src-tauri/src/mirror). Idle otherwise.\n  useEffect(() => {\n    let off: (() => void) | undefined;\n    let cancelled = false;\n    void installMirrorStreamer().then((fn) => (cancelled ? fn() : (off = fn)));\n    return () => {\n      cancelled = true;\n      off?.();\n    };\n  }, []);\n\n  // Check onboarding state from sqlite db setting\n"
+   }
+  ],
+  "add_imports": [
+   "import { installMirrorStreamer } from \"./lib/mirror/api\";"
+  ]
+ },
+ {
+  "file": "src/components/player/FlowPlayerControls.tsx",
+  "hunks": [
+   {
+    "old": "                <PlayOnButton className=\"grid h-7 w-7 place-items-center rounded-full hover:bg-chrome-white/10\" iconSize={19} />\n              )}\n              {showPipButton && (\n                <button\n",
+    "new": "                <PlayOnButton className=\"grid h-7 w-7 place-items-center rounded-full hover:bg-chrome-white/10\" iconSize={19} />\n              )}\n              {!isPopOut && (\n                <MirrorButton className=\"hidden h-7 w-7 place-items-center rounded-full hover:bg-chrome-white/10 sm:grid\" />\n              )}\n              {showPipButton && (\n                <button\n"
+   }
+  ],
+  "add_imports": [
+   "import { MirrorButton } from \"../mirror/MirrorButton\";"
+  ]
+ },
+ {
+  "file": "src/components/settings/tabs/AppearanceTab.tsx",
+  "hunks": [
+   {
+    "old": "\n      {IS_LINUX_RUNTIME && <GraphicsCompatibilitySection />}\n\n      <ThemeFileSection />\n",
+    "new": "\n      {IS_LINUX_RUNTIME && <GraphicsCompatibilitySection />}\n      <LaunchOptionsSection />\n      <MirrorSection />\n\n      <ThemeFileSection />\n"
+   }
+  ],
+  "add_imports": [
+   "import { LaunchOptionsSection } from \"../LaunchOptionsSection\";",
+   "import { MirrorSection } from \"../MirrorSection\";"
+  ]
+ },
+ {
+  "file": "src/lib/audio/musicAudioEngine.ts",
+  "hunks": [
+   {
+    "old": "  private volGain: GainNode | null = null;\n",
+    "new": "  private volGain: GainNode | null = null;\n  /** Mirror: where the viewers' copy of the sound leaves the graph (after the EQ, before the volume). */\n  private tap: MediaStreamAudioDestinationNode | null = null;\n  /** Mirror: this computer's own output is silenced while the viewers still hear the stream. */\n  private hostMuted = false;\n"
+   },
+   {
+    "old": "      this.chain.output.connect(this.volGain);\n",
+    "new": "      this.chain.output.connect(this.volGain);\n      if (this.tap) this.chain.output.connect(this.tap);\n"
+   },
+   {
+    "old": "  /** The element currently playing — the one whose events the player follows. */\n",
+    "new": "  /**\n   * Mirror: the sound as a stream, taken after the equalizer and before the volume, so viewers hear it\n   * whatever this computer's volume or mute is. Brings WebAudio in, as the equalizer does. Null when\n   * WebAudio is unavailable; the caller then captures the element instead.\n   */\n  mirrorStream(): MediaStream | null {\n    this.ensureGraph();\n    if (!this.graphReady || !this.ctx || !this.chain) return null;\n    if (!this.tap) {\n      this.tap = this.ctx.createMediaStreamDestination();\n      this.chain.output.connect(this.tap);\n    }\n    return this.tap.stream;\n  }\n\n  /** Mirror: silence (or restore) this computer's output without touching what the viewers hear. */\n  setHostMuted(muted: boolean): void {\n    if (this.hostMuted === muted) return;\n    this.hostMuted = muted;\n    this.applyGain();\n  }\n\n  /** The element currently playing — the one whose events the player follows. */\n"
+   },
+   {
+    "old": "      gain.setValueAtTime((this.muted ? 0 : volumeGain(this.volume)) * this.fadeLevel, t);",
+    "new": "      gain.setValueAtTime((this.muted || this.hostMuted ? 0 : volumeGain(this.volume)) * this.fadeLevel, t);"
+   },
+   {
+    "old": "    const vol = (this.muted ? 0 : volumeGain(this.volume)) * this.fadeLevel;",
+    "new": "    const vol = (this.muted || this.hostMuted ? 0 : volumeGain(this.volume)) * this.fadeLevel;"
+   }
+  ]
+ },
+ {
+  "file": "src/lib/music/miniPlayerLook.ts",
+  "hunks": [
+   {
+    "old": "  | \"play_on\"\n  | \"close\";",
+    "new": "  | \"play_on\"\n  | \"mirror\"\n  | \"close\";"
+   },
+   {
+    "old": "  \"play_on\",\n  \"close\",\n];",
+    "new": "  \"play_on\",\n  \"mirror\",\n  \"close\",\n];"
+   },
+   {
+    "old": "export const DEFAULT_MINI_BAR_BUTTONS: readonly MiniBarButton[] = [\"previous\", \"play_pause\", \"next\", \"lyrics\", \"queue\"];",
+    "new": "export const DEFAULT_MINI_BAR_BUTTONS: readonly MiniBarButton[] = [\"previous\", \"play_pause\", \"next\", \"lyrics\", \"queue\", \"mirror\"];"
+   },
+   {
+    "old": "export const miniBarButtonLabel = (button: MiniBarButton): string => getString(`mini_bar_button_${button}`);",
+    "new": "export const miniBarButtonLabel = (button: MiniBarButton): string =>\n  button === \"mirror\" ? mt(\"settings_mirror\") : getString(`mini_bar_button_${button}`);"
+   }
+  ],
+  "add_imports": [
+   "import { mt } from \"../mirror/text\";"
+  ]
+ },
+ {
+  "file": "src/components/music/dock/MiniBarButtonView.tsx",
+  "hunks": [
+   {
+    "old": "    case \"play_on\":\n      return <PlayOnButton className={GHOST_IDLE} />;\n",
+    "new": "    case \"play_on\":\n      return <PlayOnButton className={GHOST_IDLE} />;\n    case \"mirror\":\n      return <MirrorButton className={GHOST_IDLE} iconSize={18} />;\n"
+   }
+  ],
+  "add_imports": [
+   "import { MirrorButton } from \"../../mirror/MirrorButton\";"
+  ]
+ },
+ {
+  "file": "src/components/music/dock/ClassicDockBody.tsx",
+  "hunks": [
+   {
+    "old": "        <PlayOnButton className={GHOST_IDLE} />\n",
+    "new": "        <PlayOnButton className={GHOST_IDLE} />\n\n        {!away && <MirrorButton className={GHOST_IDLE} iconSize={18} />}\n"
+   }
+  ],
+  "add_imports": [
+   "import { MirrorButton } from \"../../mirror/MirrorButton\";"
+  ]
+ },
+ {
+  "file": "src/components/music/sheet/FullLayer.tsx",
+  "hunks": [
+   {
+    "old": "            <GroupItem id=\"play-on\">\n              <PlayOnButton className={GROUP_BUTTON} iconSize={20} />\n            </GroupItem>\n",
+    "new": "            <GroupItem id=\"play-on\">\n              <PlayOnButton className={GROUP_BUTTON} iconSize={20} />\n            </GroupItem>\n\n            <GroupItem id=\"mirror\">\n              <MirrorButton className={GROUP_BUTTON} iconSize={20} />\n            </GroupItem>\n"
+   }
+  ],
+  "add_imports": [
+   "import { MirrorButton } from \"../../mirror/MirrorButton\";"
+  ]
+ }
+]
