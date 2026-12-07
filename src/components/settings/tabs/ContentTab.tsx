@@ -11,6 +11,7 @@ import { useHideWatched } from '../../../lib/useWatchedFilter';
 import { BlockedKeywordsPanel } from '../BlockedKeywordsPanel';
 import { LibrarySectionsGroup } from '../LibrarySectionsGroup';
 import { YouTubeLinksGroup } from '../YouTubeLinksGroup';
+import { TitlesSettingsGroup } from '../TitlesSettingsGroup';
 import { startPageChoices, startPagePath, START_PAGES } from '../../../lib/startPage';
 import { HOVER_PREVIEW_MODES, HOVER_PREVIEW_MODE_LABELS, useHoverPreviewMode } from '../../../lib/hoverPreviewMode';
 
@@ -41,6 +42,7 @@ export function ContentTab() {
   const [, setHideWatchedSubscriptions] = usePreference(SETTINGS.HIDE_WATCHED_SUBSCRIPTIONS);
   const [hideWatchedShorts, setHideWatchedShorts] = useBoolPref(SETTINGS.HIDE_WATCHED_SHORTS, true);
   const [watchedThreshold, setWatchedThreshold] = usePreference(SETTINGS.WATCHED_THRESHOLD);
+  const [watchLayout, setWatchLayout] = usePreference(SETTINGS.WATCH_LAYOUT);
   const [showWatchProgress, setShowWatchProgress] = useBoolPref(SETTINGS.SHOW_WATCH_PROGRESS, true);
   const [shortsContent, setShortsContent] = useBoolPref(SETTINGS.SHORTS_CONTENT_ENABLED, true);
   const [channelShortsTab, setChannelShortsTab] = useBoolPref(SETTINGS.CHANNEL_SHORTS_TAB_WHEN_HIDDEN, false);
@@ -122,6 +124,12 @@ export function ContentTab() {
       </SettingsGroup>
 
       <SettingsGroup title={getString('settings_group_watch_page')}>
+        <SettingItem title={getString('settings_watch_layout')} description={getString('settings_watch_layout_desc')}>
+          <Select value={watchLayout} onChange={setWatchLayout} options={[
+            { value: 'page', label: getString('settings_watch_layout_page') },
+            { value: 'tabs', label: getString('settings_watch_layout_tabs') },
+          ]} />
+        </SettingItem>
         <SettingItem title={getString('settings_comments')} description={getString('settings_comments_desc')} disabled={isSettingDisabledUntilWired(SETTINGS.COMMENTS_ENABLED)}><ToggleSwitch checked={comments} onChange={setComments} disabled={isSettingDisabledUntilWired(SETTINGS.COMMENTS_ENABLED)} /></SettingItem>
         <SettingItem title={getString('settings_comment_gifs')} description={getString('settings_comment_gifs_desc')} disabled={!comments}><ToggleSwitch checked={commentGifs} onChange={setCommentGifs} disabled={!comments} /></SettingItem>
         <SettingItem title={getString('settings_notes')} description={getString('settings_notes_desc')}><ToggleSwitch checked={notes} onChange={setNotes} /></SettingItem>
@@ -130,6 +138,8 @@ export function ContentTab() {
         <SettingItem title={getString('settings_related_videos')} description={getString('settings_related_videos_desc')} disabled={isSettingDisabledUntilWired(SETTINGS.SHOW_RELATED_VIDEOS)}><ToggleSwitch checked={relatedVideos} onChange={setRelatedVideos} disabled={isSettingDisabledUntilWired(SETTINGS.SHOW_RELATED_VIDEOS)} /></SettingItem>
         <SettingItem title={getString('settings_live_chat')} description={getString('settings_live_chat_desc')} disabled={isSettingDisabledUntilWired(SETTINGS.LIVE_CHAT_ENABLED)}><ToggleSwitch checked={liveChat} onChange={setLiveChat} disabled={isSettingDisabledUntilWired(SETTINGS.LIVE_CHAT_ENABLED)} /></SettingItem>
       </SettingsGroup>
+
+      <TitlesSettingsGroup />
 
       <SettingsGroup title={getString('settings_group_watched_videos')}>
         <SettingItem title={getString('settings_show_watch_progress')} description={getString('settings_show_watch_progress_desc')}><ToggleSwitch checked={showWatchProgress} onChange={setShowWatchProgress} /></SettingItem>

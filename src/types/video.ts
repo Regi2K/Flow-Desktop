@@ -34,6 +34,8 @@ export interface VideoSummary {
   snippet?: string | null;
   /** The channel's `/@handle` path when the card links to it, which the AI channel list matches. */
   channelHandle?: string | null;
+  /** Set when Movies & TV opened it: a trailer plays here but counts nowhere on the YouTube side. */
+  origin?: "titleTrailer";
 }
 
 /** One channel of a collaboration. */
@@ -703,8 +705,19 @@ export interface ExploreTarget {
 export interface ExploreShelf {
   title: string;
   videos: VideoSummary[];
+  /** Playlist and mix cards, on shelves that hold them instead of videos. */
+  playlists?: PlaylistSummary[];
+  shorts?: Omit<ShortVideoSummary, "type">[];
+  /** Gaming's "Top live games". */
+  games?: ExploreGame[];
   /** The grid "See all" opens. */
   more?: ExploreTarget | null;
+}
+
+export interface ExploreGame {
+  title: string;
+  boxArtUrl?: string | null;
+  channelId: string;
 }
 
 export interface ExploreTab {
